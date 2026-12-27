@@ -16,13 +16,14 @@ function nameTag(text) {
 }
 
 function addOther(snap) {
-  const v = snap.val(), g = new T.Group(), body = man.clone(), ride = cars[0].clone();
+  const v = snap.val(), g = new T.Group(), body = man.clone(), code = String(v.a || '10100000').split('').map(Number), ride = window.garage.ride(code);
+  window.garage.dress(body, code);
   body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.visible = true;
   ride.position.set(0, 0, 0); ride.rotation.set(0, 0, 0); ride.visible = true;
   g.add(body, ride, nameTag(String(v.n).slice(0, 14)));
   g.position.set(v.x, 0, v.z);
   scene.add(g);
-  others.set(snap.key, { g, body, ride, v, phase: 0 });
+  others.set(snap.key, { g, body, ride, v, phase: 0, code: v.a });
 }
 
 async function join(user) {
@@ -31,13 +32,13 @@ async function join(user) {
   const name = (user.displayName || 'Player').split(' ')[0].slice(0, 14);
   db.ref('.info/connected').on('value', s => { if (s.val()) mpRef.onDisconnect().remove(); });
   players.on('child_added', s => { if (s.key !== user.uid) addOther(s); });
-  players.on('child_changed', s => { const o = others.get(s.key); if (o) o.v = s.val(); });
+  players.on('child_changed', s => { const o = others.get(s.key); if (!o) return; if (o.code !== s.val().a) { scene.remove(o.g); others.delete(s.key); addOther(s); } else o.v = s.val(); });
   players.on('child_removed', s => { const o = others.get(s.key); if (o) { scene.remove(o.g); others.delete(s.key); } });
 
   setInterval(() => {
     const p = car ? car.position : man.position;
     mpRef.set({
-      n: name, x: +p.x.toFixed(2), z: +p.z.toFixed(2),
+      n: name, a: window.garage.code(), x: +p.x.toFixed(2), z: +p.z.toFixed(2),
       r: +(car ? head : man.rotation.y).toFixed(3), c: !!car,
       t: firebase.database.ServerValue.TIMESTAMP
     }).catch(e => console.warn(e.message));
@@ -64,16 +65,62 @@ async function join(user) {
   })(last);
 }
 
+// ---- Sign-in (saved on this device), stats and ban check ----
+let currentUser = null, tracking = false;
+const ready = window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey !== 'PASTE';
+if (ready) {
+  if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
+  firebase.auth().onAuthStateChanged(user => { currentUser = user; if (user) track(user); });
+}
+
+function track(user) {
+  if (tracking) return;
+  tracking = true;
+  const db = firebase.database(), stamp = firebase.database.ServerValue.TIMESTAMP;
+  const me_ = db.ref('users/' + user.uid);
+  me_.child('first').transaction(v => v || Date.now());
+  me_.update({ name: (user.displayName || 'Player').slice(0, 60), email: user.email, last: stamp,
+    visits: firebase.database.ServerValue.increment(1) }).catch(e => console.warn(e.message));
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    me_.update({ seconds: firebase.database.ServerValue.increment(30), last: stamp }).catch(e => console.warn(e.message));
+  }, 30000);
+  db.ref('banned/' + user.uid).on('value', s => {
+    if (!s.exists()) return;
+    firebase.auth().signOut().finally(() => { document.body.textContent = 'Aapka account block kar diya gaya hai.'; });
+  });
+}
+
 window.startMultiplayer = async (button, start) => {
+  if (!ready) { button.textContent = 'config.js bharo pehle'; return; }
   if (mpRef) return start();
-  if (window.FIREBASE_CONFIG.apiKey === 'PASTE') { button.textContent = 'config.js bharo pehle'; return; }
   try {
-    if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
-    button.textContent = 'Signing in...';
-    const result = await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider());
-    await join(result.user);
+    button.textContent = 'Connecting...';
+    const user = currentUser || (await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider())).user;
+    await join(user);
     start();
   } catch (e) {
     button.textContent = 'Failed: ' + (e.code || e.message);
   }
 };
+
+// ---- Full screen ----
+function goFull() {
+  const el = document.documentElement, req = el.requestFullscreen || el.webkitRequestFullscreen;
+  if (!req || document.fullscreenElement) return;
+  Promise.resolve(req.call(el)).then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape')).catch(() => {});
+}
+const fullBtn = document.createElement('button');
+fullBtn.textContent = 'Full screen';
+fullBtn.style.cssText = 'position:fixed;right:10px;bottom:6px;z-index:30;padding:6px 10px;font-size:12px';
+fullBtn.onclick = goFull;
+document.body.append(fullBtn);
+document.addEventListener('fullscreenchange', () => { fullBtn.hidden = !!document.fullscreenElement; });
+document.addEventListener('click', e => { if (e.target.textContent === 'Story mode') goFull(); });
+
+// ---- Privacy notice shown with the menu ----
+const note = document.createElement('div');
+note.textContent = 'Online mode aapka Google naam, email aur playtime save karta hai.';
+note.style.cssText = 'position:fixed;left:24px;bottom:4px;z-index:30;color:#fff;font-size:10px;text-shadow:0 1px 2px #000;pointer-events:none';
+document.body.append(note);
+setInterval(() => { note.hidden = !document.querySelector('div[style*="z-index: 20"]:not([hidden])'); }, 500);

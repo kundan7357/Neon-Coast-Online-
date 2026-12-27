@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Neon Coast Admin</title>
+<style>body{margin:0;padding:14px;background:#171226;color:#fff;font:14px system-ui,sans-serif}button,input{font:inherit;padding:8px 12px;border-radius:8px;border:1px solid #ff5fb0;background:#241b3d;color:#fff}
+.cards{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}.cards div{background:#241b3d;border-radius:10px;padding:10px 14px}.cards b{display:block;font-size:22px}
+.wrap{overflow-x:auto}table{border-collapse:collapse;width:100%}td,th{border-bottom:1px solid #3a2f5c;padding:8px;text-align:left;white-space:nowrap}</style></head>
+<body><h2>Neon Coast Admin</h2>
+<button id="in">Google se sign in</button> <button id="out" hidden>Sign out</button>
+<p id="msg"></p>
+<div id="panel" hidden><div class="cards" id="cards"></div>
+<input id="find" placeholder="Naam ya email khojo"> <button id="csv">CSV download</button>
+<div class="wrap"><table><thead><tr><th>Status</th><th>Naam</th><th>Email</th><th>Pehli baar</th><th>Aakhri baar</th><th>Visits</th><th>Khela</th><th></th></tr></thead><tbody id="rows"></tbody></table></div></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+firebase.initializeApp(window.FIREBASE_CONFIG);
+const auth=firebase.auth(),db=firebase.database();
+let users={},banned={},online=new Set(),started=false;
+$('in').onclick=()=>auth.signInWithPopup(new firebase.auth.GoogleAuthProvider()).catch(e=>$('msg').textContent=e.code);
+$('out').onclick=()=>auth.signOut().then(()=>location.reload());
+auth.onAuthStateChanged(async u=>{
+  $('in').hidden=!!u;$('out').hidden=!u;if(!u||started)return;
+  const ok=await db.ref('admins/'+u.uid).get().then(s=>s.val()===true).catch(()=>false);
+  if(!ok){$('msg').textContent='Admin access nahi hai. Aapki UID: '+u.uid;return}
+  started=true;$('msg').textContent='';$('panel').hidden=false;
+  const fail=e=>$('msg').textContent=e.message;
+  db.ref('users').on('value',s=>{users=s.val()||{};draw()},fail);
+  db.ref('banned').on('value',s=>{banned=s.val()||{};draw()},fail);
+  db.ref('rooms').on('value',s=>{online=new Set();s.forEach(r=>{r.child('players').forEach(p=>{online.add(p.key)})});draw()},fail);
+});
+const when=t=>t?new Date(t).toLocaleString('en-IN'):'-';
+const dur=s=>Math.floor((s||0)/3600)+' h '+Math.floor((s||0)%3600/60)+' m';
+const status=id=>banned[id]?'Blocked':online.has(id)?'Online (multiplayer)':Date.now()-(users[id].last||0)<90000?'Active':'Offline';
+function list(){const q=$('find').value.toLowerCase();return Object.keys(users).filter(id=>((users[id].name||'')+' '+(users[id].email||'')).toLowerCase().includes(q)).sort((a,b)=>(users[b].last||0)-(users[a].last||0))}
+function draw(){
+  const all=Object.values(users),today=new Date().setHours(0,0,0,0);
+  $('cards').replaceChildren(...[['Total signup',all.length],['Aaj naye',all.filter(x=>x.first>=today).length],['Aaj active',all.filter(x=>x.last>=today).length],['Multiplayer mein',online.size],['Total khela',dur(all.reduce((n,x)=>n+(x.seconds||0),0))],['Blocked',Object.keys(banned).length]].map(([k,v])=>{const d=document.createElement('div'),b=document.createElement('b');b.textContent=v;d.append(b,k);return d}));
+  $('rows').replaceChildren(...list().map(id=>{const x=users[id],tr=document.createElement('tr');
+    for(const v of[status(id),x.name,x.email,when(x.first),when(x.last),x.visits||0,dur(x.seconds)]){const td=document.createElement('td');td.textContent=v;tr.append(td)}
+    const b=document.createElement('button');b.textContent=banned[id]?'Unblock':'Block';
+    b.onclick=()=>{if(b.dataset.sure){db.ref('banned/'+id).set(banned[id]?null:true)}else{b.dataset.sure=1;b.textContent='Pakka?'}};
+    const td=document.createElement('td');td.append(b);tr.append(td);return tr}));
+}
+$('find').oninput=draw;
+$('csv').onclick=()=>{const cell=v=>{v=String(v??'');if(/^[=+\-@]/.test(v))v="'"+v;return '"'+v.replace(/"/g,'""')+'"'};
+  const lines=[['name','email','first','last','visits','minutes'],...list().map(id=>{const x=users[id];return[x.name,x.email,when(x.first),when(x.last),x.visits||0,Math.round((x.seconds||0)/60)]})];
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['\ufeff'+lines.map(l=>l.map(cell).join(',')).join('\n')],{type:'text/csv'}));a.download='players.csv';a.click()};
+</script></body></html>

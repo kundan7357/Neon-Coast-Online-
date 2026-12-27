@@ -1,12 +1,77 @@
 {
   "rules": {
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "banned": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid"
+      }
+    },
+    "users": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "(auth != null && auth.uid === $uid) || (auth != null && root.child('admins').child(auth.uid).val() === true)",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length <= 60"
+        },
+        "email": {
+          ".validate": "newData.val() === auth.token.email"
+        },
+        "first": {
+          ".validate": "newData.isNumber()"
+        },
+        "last": {
+          ".validate": "newData.val() <= now"
+        },
+        "visits": {
+          ".validate": "newData.isNumber() && newData.val() <= (data.exists() ? data.val() : 0) + 1"
+        },
+        "seconds": {
+          ".validate": "newData.isNumber() && newData.val() <= (data.exists() ? data.val() : 0) + 30"
+        },
+        "$other": {
+          ".validate": false
+        }
+      }
+    },
     "rooms": {
+      ".read": "auth != null && root.child('admins').child(auth.uid).val() === true",
       "$room": {
         ".read": "auth != null",
         "players": {
           "$uid": {
-            ".write": "auth != null && auth.uid === $uid",
-            ".validate": "newData.hasChildren(['n','x','z','r','c','t']) && newData.child('n').isString() && newData.child('n').val().length <= 14 && newData.child('x').isNumber() && newData.child('z').isNumber()"
+            ".write": "auth != null && auth.uid === $uid && !root.child('banned').child(auth.uid).exists()",
+            ".validate": "newData.hasChildren(['n','x','z','r','c','t'])",
+            "n": {
+              ".validate": "newData.isString() && newData.val().length <= 14"
+            },
+            "x": {
+              ".validate": "newData.isNumber() && newData.val() >= -1100 && newData.val() <= 1100"
+            },
+            "z": {
+              ".validate": "newData.isNumber() && newData.val() >= -2000 && newData.val() <= 200"
+            },
+            "r": {
+              ".validate": "newData.isNumber()"
+            },
+            "c": {
+              ".validate": "newData.isBoolean()"
+            },
+            "t": {
+              ".validate": "newData.val() <= now"
+            },
+            "$other": {
+              ".validate": false
+            },
+            "a": {
+              ".validate": "newData.isString() && newData.val().length <= 16"
+            }
           }
         }
       }

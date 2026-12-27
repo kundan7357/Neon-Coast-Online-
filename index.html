@@ -1,6 +1,9 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<link rel="manifest" href="manifest.json">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
 <title>Neon Coast</title>
 <meta name="claude:search" content="Neon Coast is a small 3D coastal city to explore in a phone browser. Walk with a left joystick, swipe to look, switch rain and quality. Sunset colors, neon signs, palm trees and a beach.">
 <style>
@@ -25,7 +28,7 @@ const scene=new T.Scene(),cam=new T.PerspectiveCamera(65,1,.3,500);
 const resize=()=>{R.setSize(innerWidth,innerHeight);cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix()};
 addEventListener('resize',resize);resize();
 const C=h=>new T.Color(h).convertSRGBToLinear();
-let s=7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
+let s=+new URLSearchParams(location.search).get("seed")||7;const rnd=()=>(s=(s*16807)%2147483647)/2147483647;
 const pick=a=>a[rnd()*a.length|0];
 function tex(w,h,draw){const c=document.createElement('canvas');c.width=w;c.height=h;draw(c.getContext('2d'));const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.encoding=T.sRGBEncoding;return t}
 const std=(c,o={})=>new T.MeshStandardMaterial({color:C(c),roughness:.85,...o});
@@ -247,7 +250,7 @@ function drive(dt){
 if(!car){near=cars.findIndex(c=>Math.hypot(c.position.x-cam.position.x,c.position.z-cam.position.z)<5);use.hidden=near<0;use.textContent='Drive';drf.hidden=true;$('kmh').textContent='';return}
 use.hidden=false;use.textContent='Exit';drf.hidden=false;
 const p=car.position;let fx0=Math.sin(head),fz0=Math.cos(head),f=vx*fx0+vz*fz0,l=vx*fz0-vz*fx0;
-f+=-my*(my<0?18:f>0?30:10)*dt;f*=1-(rain.visible?.35:.5)*dt;f=Math.max(-8,Math.min(30,f));
+f+=-my*(my<0?18:f>0?30:10)*dt;f*=1-(rain.visible?.35:.5)*dt;f=Math.max(-8,Math.min(car===cars[0]?rideTop:30,f));
 head-=mx*dt*(drift?2.6:1.8)*Math.max(-1,Math.min(1,f/8));
 l*=Math.exp(-(drift?1.2:rain.visible?4:9)*dt);
 vx=fx0*f+fz0*l;vz=fz0*f-fx0*l;
@@ -405,7 +408,7 @@ scene2D(g,w,h,n%3);for(const[i,x]of[[1,.62],[2,.8]]){g.save();g.beginPath();g.mo
 const logo='<div style="margin-top:auto;font:italic 900 min(12vw,48px) system-ui;text-shadow:3px 3px 0 #ff4fa3;line-height:1">NEON COAST</div>';
 function page(html,items){box2.innerHTML=html;for(const[label,fn]of items){const b=document.createElement('button');b.textContent=label;b.style.minWidth='210px';b.onclick=()=>{initSound();fn(b)};box2.append(b)}const gap=document.createElement('div');gap.style.marginBottom='auto';box2.append(gap)}
 let muted=false,playing=false,loadT;
-function mainMenu(){clearInterval(loadT);playing=false;ui.hidden=false;backdrop(-1);page(logo,[['Story mode',loading],['Multiplayer (online)',b=>window.startMultiplayer(b,loading)],['Settings',settings],['Credits',credits]])}
+function mainMenu(){clearInterval(loadT);playing=false;ui.hidden=false;backdrop(-1);page(logo,[['Story mode',loading],['Multiplayer (online)',b=>window.startMultiplayer(b,loading)],['Garage',openGarage],['Settings',settings],['Credits',credits]])}
 function settings(){page(logo+'<b>Settings</b>',[['Sound: '+(muted?'off':'on'),b=>{muted=!muted;b.textContent='Sound: '+(muted?'off':'on')}],[$('q').textContent,b=>{$('q').onclick({target:$('q')});b.textContent=$('q').textContent}],['Reset story progress',b=>{mission=0;done='';save();b.textContent='Progress reset'}],['Back',mainMenu]])}
 function credits(){page(logo+'<b>Credits</b><div>Idea and direction: you<br>Code: written with Claude<br>Engine: Three.js (MIT)<br>Art and sounds: made in code</div>',[['Back',mainMenu]])}
 function loading(){let t=0,n=0;const tips=['Joystick se chalo, swipe se dekho.','Drift button dabake mod lo.','Race mein khali lane se overtake karo.'];box2.innerHTML=logo+'<div id="tip"></div><div style="width:60vw;height:8px;flex:none;background:#0008;border-radius:4px"><div id="bar2" style="height:100%;width:0;background:#ff4fa3"></div></div>';backdrop(0);
@@ -451,6 +454,157 @@ const rot=new T.Matrix4().makeTranslation(f.it.x,.2,f.it.z).multiply(new T.Matri
 for(const{o,i:n,m}of f.it.parts){o.setMatrixAt(n,M.multiplyMatrices(rot,m));o.instanceMatrix.needsUpdate=true}
 if(f.a>=1.5){crash(5);falling.splice(i,1)}}}
 
+// Garage: avatar and vehicle customisation
+const gSKIN=[0xf1c9a5,0xc68a5e,0x8d5a3b,0x5a3825],gCOL=[0xff4fa3,0x1e88e5,0x43a047,0xfdd835,0xe53935,0x8e24aa,0xf4f4f4,0x222222],gHAIR=[0x1b120d,0x6b3f1f,0xd9b25f,0xb8322a,0x9e9e9e];
+const gHAT=['No hat','Cap','Helmet','Sunglasses'],gSTYLE=['Short','Long','Spiky'],gRIDE=['Sedan','SUV','XUV','Luxury','Racing','Sport bike','Cruiser','Scooter'];
+let look=[1,0,1,0,0,0,0,0];try{const v=JSON.parse(localStorage.getItem('neonLook'));if(Array.isArray(v))look=v}catch(e){}
+man.traverse(q=>{if(!q.isMesh)return;const k=q.material===skin?'skin':q.material===shirt?'shirt':q.material===jeans?'jeans':q.material===hair?'hair':null;if(k){q.userData.part=k;q.material=q.material.clone()}});
+function dress(body,a){const colors={skin:gSKIN[a[0]%4],shirt:gCOL[a[1]%8],jeans:gCOL[a[2]%8],hair:gHAIR[a[3]%5]};
+body.children.filter(q=>q.userData.extra).forEach(q=>body.remove(q));
+body.traverse(q=>{const k=q.userData.part;if(k){q.material=q.material.clone();q.material.color.copy(C(colors[k]))}});
+const put=(geo,col,x,y,z,o={})=>{const q=add(geo,std(col,o),x,y,z);body.add(q);q.userData.extra=1;return q};
+if(a[5]%3===1)put(rbox(.3,.34,.1,.045),colors.hair,0,1.68,-.13);
+if(a[5]%3===2)for(let i=-2;i<=2;i++)put(new T.ConeGeometry(.04,.17,10),colors.hair,i*.055,1.96-Math.abs(i)*.02,0).rotation.z=-i*.25;
+if(a[4]%4===1){put(new T.SphereGeometry(.18,20,10,0,Math.PI*2,0,1.4),colors.shirt,0,1.81,0);put(rbox(.2,.025,.16,.01),colors.shirt,0,1.84,.19)}
+if(a[4]%4===2)put(new T.SphereGeometry(.205,24,16,0,Math.PI*2,0,1.75),colors.shirt,0,1.79,-.01,{metalness:.5,roughness:.2});
+if(a[4]%4===3)for(const k of[-1,1])put(rbox(.085,.045,.02,.008),0x111111,k*.055,1.775,.155,{metalness:.9,roughness:.1})}
+function makeRide(type,color,a){const g=new T.Group(),bike=type>=5,spin=[];
+const paint=new T.MeshPhysicalMaterial({color:C(color),metalness:.6,roughness:.3,clearcoat:1,clearcoatRoughness:.05});
+const put=(geo,m,x,y,z,par=g)=>{const q=add(geo,m,x,y,z);par.add(q);return q},block=(w,h,d,m,x,y,z)=>put(rbox(w,h,d,Math.min(w,h,d)*.4),m,x,y,z);
+const wheel=(x,z,r,thick)=>{const w=new T.Group();w.position.set(x,r,z);g.add(w);put(new T.TorusGeometry(r-thick,thick,14,32),tyre,0,0,0,w).rotation.y=Math.PI/2;
+put(new T.TorusGeometry(r*.55,.025,8,32),metal,0,0,0,w).rotation.y=Math.PI/2;for(let i=0;i<5;i++)put(rbox(.05,r*1.1,.04,.012),metal,0,0,0,w).rotation.x=i*Math.PI/5;spin.push([w,r])};
+if(!bike){const[len,hood,roof,front,back,width,r]=[[4.4,.95,1.55,.8,-1.4,1.8,.4],[4.5,1.2,2.05,1,-2.15,1.95,.48],[4.6,1.15,1.9,.9,-2.05,1.9,.46],[5.2,1,1.6,1,-1.7,1.9,.43],[4.4,.8,1.28,.5,-1.3,2,.4]][type];
+const h=len/2,base=r*.8,axle=h-.8,arch=r+.1;
+const shape=pts=>{const s=new T.Shape();pts(s);return s},ext=(s,d,m)=>{const e=new T.ExtrudeGeometry(s,{depth:d,bevelThickness:.08,bevelSize:.06,bevelSegments:5,curveSegments:24});e.translate(0,0,-d/2);put(e,m,0,0,0).rotation.y=-Math.PI/2};
+ext(shape(s=>{s.moveTo(-h,base);s.lineTo(-axle-arch,base);s.absarc(-axle,r,arch,Math.PI,0,true);s.lineTo(axle-arch,base);s.absarc(axle,r,arch,Math.PI,0,true);s.lineTo(h,base);s.quadraticCurveTo(h+.08,hood-.1,h-.3,hood-.05);s.lineTo(front,hood+.08);s.lineTo(-h+.1,hood+.08);s.lineTo(-h,base)}),width-.16,paint);
+ext(shape(s=>{s.moveTo(front,hood+.05);s.lineTo(front-.55,roof);s.lineTo(back+.35,roof);s.lineTo(back,hood+.05)}),width-.4,glass);
+block(width-.36,.08,front-back-.95,paint,0,roof+.04,(front+back)/2-.1);
+for(const s of[-1,1]){block(.45,.14,.08,lampM,s*width*.3,hood-.2,h+.06);block(.5,.12,.08,glow(0xff2222),s*width*.3,hood-.1,-h-.08);block(.28,.14,.2,paint,s*(width/2+.08),hood+.22,front-.15);
+for(const z of[-axle,axle])wheel(s*(width/2-.08),z,r,r*.3)}
+if(type===1||type===2)for(const s of[-1,1])block(.08,.08,front-back-1,metal,s*width*.32,roof+.16,(front+back)/2-.1);
+if(type===1)put(new T.TorusGeometry(.3,.12,14,28),tyre,0,1,-h-.2);
+if(type===3)block(.8,.28,.08,metal,0,hood-.22,h+.07);
+if(type===4){block(width,.07,.45,tyre,0,hood+.5,-h+.2);for(const s of[-1,1])block(.08,.42,.14,metal,s*.6,hood+.28,-h+.25);block(width,.07,.35,tyre,0,base,h)}
+const chrome_=std(0xe6e6ea,{metalness:1,roughness:.12}),plate=std(0xf2f2ee,{roughness:.4});
+for(let i=0;i<4;i++)block(width*.34,.025,.04,chrome_,0,hood-.34+i*.06,h+.09);
+block(.55,.16,.03,plate,0,base+.2,h+.09);block(.55,.16,.03,plate,0,base+.24,-h-.09);
+for(const s of[-1,1]){const x=s*(width/2+.005);for(const z of[front-.45,(front+back)/2-.15,back+.35])block(.012,hood-base-.12,.018,tyre,x,(hood+base)/2,z);
+for(const z of[front-.8,(front+back)/2-.55])block(.04,.045,.2,chrome_,x+s*.015,hood-.16,z);
+block(.02,.035,front-back-.2,chrome_,x,hood+.07,(front+back)/2);block(.1,.1,len*.42,tyre,s*(width/2-.03),base,0);
+put(new T.CylinderGeometry(.08,.08,.22,14),chrome_,s*width*.25,base+.05,-h-.05).rotation.x=Math.PI/2;
+block(.55,.012,.03,tyre,s*.33,hood+.16,front-.12)}
+for(const s of[-1,1])for(const z of[-axle,axle]){const f=put(new T.TorusGeometry(arch,.045,8,20,Math.PI),tyre,s*(width/2),r,z);f.rotation.y=Math.PI/2}}
+else{const scooter=type===7,cruiser=type===6,r=scooter?.28:.38,wb=cruiser?.95:.72;wheel(0,wb,r,.09);wheel(0,-wb,r,scooter?.1:cruiser?.16:.12);
+block(.34,.28,wb*1.3,paint,0,r+.25,0);block(.28,.22,.55,paint,0,r+.5,cruiser?.25:.18);block(.26,.1,.6,tyre,0,r+.48,-.35);
+for(const s of[-1,1])put(new T.CylinderGeometry(.035,.035,.85,10),metal,s*.11,r+.32,wb-.14).rotation.x=-.4;
+block(cruiser?.85:.6,.05,.05,metal,0,cruiser?1.22:1.08,wb-.35);block(.18,.14,.12,lampM,0,r+.55,wb-.12);block(.14,.08,.08,glow(0xff2222),0,r+.45,-wb-.1);
+if(scooter){block(.42,.7,.12,paint,0,.68,wb-.22);block(.4,.06,.6,tyre,0,.34,.1)}
+if(type===5)block(.4,.45,.35,paint,0,r+.48,wb-.22);
+put(new T.CylinderGeometry(.06,.08,.8,12),metal,.2,r,-.4).rotation.x=Math.PI/2;
+const rider=man.clone();rider.visible=true;rider.position.set(0,-.12,-.22);rider.rotation.set(type===5?.3:0,0,0);dress(rider,a);
+rider.children.filter(q=>q.isGroup).forEach((limb,i)=>{limb.rotation.x=i<2?-1.25:-1.15;const knee=limb.children.find(q=>q.isGroup);if(knee)knee.rotation.x=i<2?1.35:-.2});g.add(rider)}
+g.userData={spin,bike};return g}
+const garageObj={code:()=>look.join(''),dress,ride:a=>makeRide(a[6]%8,gCOL[a[7]%8],a)};window.garage=garageObj;
+let myRide=null,showMan=null,showRide=null,inGarage=false,rideTop=30;
+function applyLook(){try{localStorage.setItem('neonLook',JSON.stringify(look))}catch(e){}
+dress(man,look);const c=cars[0];c.children.forEach(q=>q.visible=false);if(myRide)c.remove(myRide);myRide=garageObj.ride(look);c.add(myRide);kitted.add(c);
+rideTop=[30,28,31,33,42,38,30,22][look[6]%8];
+if(showMan){scene.remove(showMan);scene.remove(showRide)}showMan=man.clone();showMan.visible=true;showMan.position.set(-1.9,.2,100);showMan.rotation.set(0,.6,0);dress(showMan,look);
+showRide=garageObj.ride(look);showRide.position.set(1.2,.05,100);showRide.rotation.y=-.9;scene.add(showMan,showRide);showMan.visible=showRide.visible=inGarage}
+function openGarage(){inGarage=true;art.hidden=true;showMan.visible=showRide.visible=true;
+const row=(label,i,n,names)=>[label+': '+(names?names[look[i]%n]:(look[i]%n)+1),b=>{look[i]=(look[i]+1)%n;applyLook();openGarage()}];
+page('<b>Garage</b>',[row('Gaadi',6,8,gRIDE),row('Gaadi ka rang',7,8),row('Skin',0,4),row('Shirt',1,8),row('Pant',2,8),row('Baal ka rang',3,5),row('Hair style',5,3,gSTYLE),row('Accessory',4,4,gHAT),['Back',()=>{inGarage=false;art.hidden=false;showMan.visible=showRide.visible=false;mainMenu()}]])}
+function garageCam(){const c=cars[0],v=car===c?Math.hypot(vx,vz):0;
+if(myRide){for(const[w,r]of myRide.userData.spin)w.rotation.x+=v/r*.016;myRide.rotation.z=myRide.userData.bike&&car===c?mx*Math.min(1,v/12)*.4:0}
+if(inGarage){showRide.rotation.y+=.006;const far=cam.aspect<1?14:7;cam.position.set(-1,2.6,100+far);cam.lookAt(cam.aspect<1?0:-1.8,1,100)}}
+applyLook();
+// Sea water shader: moving waves, sky reflection, sun glint and shore foam
+const water=new T.ShaderMaterial({uniforms:{t:windU,sky:skyU.b,top:skyU.a},
+vertexShader:'varying vec3 w;void main(){w=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*viewMatrix*vec4(w,1.);}',
+fragmentShader:`uniform float t;uniform vec3 sky,top;varying vec3 w;
+void main(){vec2 p=w.xz;vec2 s=vec2(0.);for(int i=0;i<5;i++){float f=float(i),a=f*2.1+.4,k=.18*pow(1.8,f);vec2 d=vec2(cos(a),sin(a));s+=d*cos(dot(p,d)*k+t*(1.2+f*.45))*.09/(1.+f*.5);}
+vec3 n=normalize(vec3(-s.x,1.,-s.y)),v=normalize(cameraPosition-w),r=reflect(-v,n);
+float fr=.04+.96*pow(1.-max(dot(n,v),0.),4.);
+vec3 c=mix(vec3(.006,.09,.12),mix(sky,top,clamp(r.y*2.,0.,1.)),fr);
+c+=vec3(2.,1.3,.7)*pow(max(dot(r,normalize(vec3(-.6,.45,.4))),0.),120.);
+float foam=smoothstep(9.,0.,w.z-126.-sin(w.x*.15+t)*2.)*(.6+.4*sin(w.z*2.-t*3.+sin(w.x)));
+c=mix(c,vec3(.85),clamp(foam,0.,1.));
+c=mix(c,sky,smoothstep(150.,420.,distance(cameraPosition,w)));
+gl_FragColor=vec4(c,1.);
+#include <tonemapping_fragment>
+#include <encodings_fragment>
+}`});
+water.bumpMap=sea.material.bumpMap;sea.material=water;
+
+// Draw call batching: merge meshes that share a material
+function batch(root,shallow){root.updateMatrixWorld(true);const inv=new T.Matrix4().copy(root.matrixWorld).invert(),by=new Map(),old=[];
+const visit=q=>{if(!q.isMesh||q.isInstancedMesh)return;const g=q.geometry.index?q.geometry.toNonIndexed():q.geometry.clone();g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,q.matrixWorld));
+const many_=Array.isArray(q.material),mm=many_?q.material:[q.material],n=g.attributes.position.count,uv=g.attributes.uv?g.attributes.uv.array:new Float32Array(n*2);
+for(const r of many_?g.groups:[{start:0,count:n,materialIndex:0}]){const m=mm[r.materialIndex];if(!by.has(m))by.set(m,{p:[],n:[],u:[],cast:q.castShadow});const b=by.get(m),end=Math.min(n,r.start+r.count);
+for(let i=r.start*3;i<end*3;i++){b.p.push(g.attributes.position.array[i]);b.n.push(g.attributes.normal.array[i])}for(let i=r.start*2;i<end*2;i++)b.u.push(uv[i])}old.push(q)};
+if(shallow)root.children.forEach(visit);else root.traverse(visit);
+old.forEach(q=>q.parent.remove(q));
+for(const[m,b]of by){const g=new T.BufferGeometry();[['position',b.p,3],['normal',b.n,3],['uv',b.u,2]].forEach(([k,a,s])=>g.setAttribute(k,new T.Float32BufferAttribute(a,s)));const q=add(g,m,0,0,0,b.cast);root.add(q)}}
+{const town=new T.Group();scene.add(town);scene.children.filter(q=>q.isMesh&&Array.isArray(q.material)).forEach(q=>town.add(q));batch(town);
+const made=[];flow.forEach((c,i)=>{const t=made[i%6];if(t){c.o.clear();t.forEach(q=>c.o.add(q.clone()))}else{batch(c.o);made[i%6]=[...c.o.children].filter(q=>q.isMesh)}});
+const walk_=g=>{batch(g,true);g.children.filter(q=>q.isGroup).forEach(walk_)};peds.forEach(p=>walk_(p.o))}
+// Light baking: soft contact shadows painted once into a ground texture
+{const t=tex(1024,1024,g=>{g.fillStyle='#000';g.fillRect(0,0,1024,1024);g.fillStyle='#fff';g.shadowColor='#fff';g.shadowBlur=30;
+for(const[x,z,w,d]of solids)if(Math.abs(x)<80&&Math.abs(z)<80&&w>4)g.fillRect((x-w+96)/192*1024,(z-d+96)/192*1024,w*2/192*1024,d*2/192*1024)});
+const q=add(new T.PlaneGeometry(192,192),new T.MeshBasicMaterial({color:0,alphaMap:t,transparent:true,opacity:.4,depthWrite:false}),0,.215,0,false);q.rotation.x=-Math.PI/2}
+// Trim sheet: wood, metal and roof props share one texture and material
+{const sheet=tex(256,192,g=>{[['#8a5a35','#6b4226'],['#6a6f7a','#484c55'],['#6a6470','#4c4852']].forEach(([a,b],band)=>{g.fillStyle=a;g.fillRect(0,(2-band)*64,256,64);g.fillStyle=b;for(let i=0;i<40;i++)g.fillRect(rnd()*256,(2-band)*64+rnd()*62,20+rnd()*60,2)})});
+const tm=std(0xffffff,{map:sheet,roughness:.6,metalness:.25});
+[kinds.wood[1],kinds.metal[1],kinds.roof[1]].forEach((mat,band)=>{const g=RB.clone(),u=g.attributes.uv;for(let i=0;i<u.count;i++)u.setY(i,(band+Math.max(0,Math.min(1,u.getY(i))))/3);
+scene.children.forEach(o=>{if(o.isInstancedMesh&&o.material===mat&&o.geometry===RB){o.geometry=g;o.material=tm}})})}
+// Billboard imposters: far trees become flat camera-facing pictures
+const leafPic=tex(128,128,g=>{for(let i=0;i<500;i++){const a=rnd()*7,r=Math.sqrt(rnd())*56;g.fillStyle=`hsl(${95+rnd()*30},45%,${18+rnd()*22}%)`;g.beginPath();g.arc(64+Math.cos(a)*r,64+Math.sin(a)*r,6,0,7);g.fill()}});
+const impMat=new T.ShaderMaterial({uniforms:{map:{value:leafPic},dim:{value:1}},
+vertexShader:'varying vec2 u;void main(){u=uv;vec4 c=modelViewMatrix*instanceMatrix*vec4(0.,0.,0.,1.);c.xy+=position.xy*4.2;gl_Position=projectionMatrix*c;}',
+fragmentShader:'uniform sampler2D map;uniform float dim;varying vec2 u;void main(){vec4 c=texture2D(map,u);if(c.a<.5)discard;gl_FragColor=vec4(c.rgb*dim,1.);}'});
+for(const d of districts){const list=[],m=new T.Matrix4();d.fine.children.forEach(o=>{if(o.material!==mats.tree)return;for(let i=0;i<o.count;i++){o.getMatrixAt(i,m);if(m.elements[13]>2)list.push(m.clone())}});
+d.imp=new T.InstancedMesh(new T.PlaneGeometry(1,1),impMat,list.length);list.forEach((x,i)=>d.imp.setMatrixAt(i,x));d.imp.frustumCulled=false;scene.add(d.imp)}
+// Object pooling: crash debris reuses the same 48 pieces
+const bits=Array.from({length:48},()=>{const q=add(BOX,glow(0xffc46b),0,-9,0,false);q.scale.setScalar(.12);q.visible=false;return{q,v:new T.Vector3(),life:0}});let nextBit=0;
+const oldCrash=crash;crash=v=>{oldCrash(v);const p=car?car.position:me;if(v<4)return;for(let i=0;i<14;i++){const b=bits[nextBit++%48];b.q.position.set(p.x,1,p.z);b.v.set(Math.random()*8-4,2+Math.random()*5,Math.random()*8-4);b.life=1;b.q.visible=true}};
+// Mesh quantization: store normals in 8 bits instead of 32
+scene.traverse(q=>{const n=q.geometry&&q.geometry.attributes.normal;if(!n||!(n.array instanceof Float32Array)||n.isInterleavedBufferAttribute)return;
+const a=new Int8Array(n.array.length);for(let i=0;i<a.length;i++)a[i]=Math.round(Math.max(-1,Math.min(1,n.array[i]))*127);q.geometry.setAttribute('normal',new T.BufferAttribute(a,3,true))});
+// Frustum culling, level of detail and birdsong
+const frustum=new T.Frustum(),pv=new T.Matrix4(),ball_=new T.Sphere(new T.Vector3(),230);
+function opt(dt){cam.updateMatrixWorld();frustum.setFromProjectionMatrix(pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse));
+for(const d of districts){ball_.center.set(d.x,40,d.z);const seen=frustum.intersectsSphere(ball_);d.main.visible=d.main.visible&&seen;d.fine.visible=d.fine.visible&&seen;d.imp.visible=d.main.visible&&!d.fine.visible}
+impMat.uniforms.dim.value=1-night*.7;
+for(const c of flow)c.o.visible=c.o.position.distanceTo(cam.position)<(high?170:100);
+for(const b of bits){if(b.life<=0)continue;b.life-=dt;b.v.y-=14*dt;b.q.position.addScaledVector(b.v,dt);b.q.visible=b.life>0}
+if(sx&&night<.5&&Math.random()<dt*.15){const f=2200+Math.random()*1400;tone(f,f*1.4,.09,.04);setTimeout(()=>tone(f*1.2,f*.9,.08,.03),120)}}
+
+// PBR detail: fabric, denim and skin surfaces for characters; services on building walls
+{const weave=(step,rep_)=>{const t=tex(128,128,g=>{g.fillStyle='#bbb';g.fillRect(0,0,128,128);for(let y=0;y<128;y+=step)for(let x=0;x<128;x+=step){const v=130+rnd()*120|0;g.fillStyle=`rgb(${v},${v},${v})`;g.fillRect(x,y,step-1,step-1)}});t.encoding=T.LinearEncoding;t.repeat.set(rep_,rep_);return t};
+const cloth=weave(4,4),denim=weave(3,3),pores=weave(2,3);
+const surf=(m,map,bump,rough)=>{m.bumpMap=map;m.bumpScale=bump;m.roughnessMap=map;m.roughness=rough;m.needsUpdate=true};
+[shirt,...shirts].forEach(m=>surf(m,cloth,.012,1));surf(jeans,denim,.018,1);surf(skin,pores,.004,.75);
+man.traverse(q=>{const k=q.userData.part;if(k==='shirt')surf(q.material,cloth,.012,1);if(k==='jeans')surf(q.material,denim,.018,1);if(k==='skin')surf(q.material,pores,.004,.75)});
+applyLook();
+const walls_=solids.filter(b=>Math.abs(b[0])<80&&Math.abs(b[1])<80&&b[2]>4),ac=[],pipe=[],fan=[];
+for(const[x,z,hw,hd]of walls_)for(const s of[-1,1]){const fz=z+s*(hd-.6);for(const e of[-.55,.35]){ac.push([x+e*(hw-.6),4.7,fz+s*.25,0]);fan.push([x+e*(hw-.6),4.7,fz+s*.49,Math.PI/2])}pipe.push([x+s*(hw-1),3,fz+s*.12,0])}
+const lay=(geo,m,list)=>{const o=new T.InstancedMesh(geo,m,list.length);list.forEach(([x,y,z,rx],i)=>{dm.position.set(x,y,z);dm.scale.set(1,1,1);dm.rotation.set(rx,0,0);dm.updateMatrix();o.setMatrixAt(i,dm.matrix)});o.frustumCulled=false;o.receiveShadow=true;scene.add(o)};
+lay(rbox(.95,.6,.42,.07),std(0xd8d8d2,{roughness:.45,metalness:.3}),ac);lay(new T.CylinderGeometry(.2,.2,.05,16),metal,fan);lay(new T.CylinderGeometry(.07,.07,5.8,8),std(0x777c86,{metalness:.8,roughness:.35}),pipe)}
+
+// Controls: icons on buttons, driving pedals and steering, swipe to look around
+const icons=[[use,'🚗'],[run,'🏃'],[jump,'⤴️'],[drf,'💨'],[horn,'📣'],[camBtn,'🎥'],[raceBtn,'🏁'],[menuBtn,'☰'],[$('tod'),'🌗'],[$('rain'),'🌧️'],[$('q'),'⚙️']];
+const css=document.createElement('style');css.textContent=icons.map(([b,i],n)=>{b.classList.add('ic'+n);return `.ic${n}::before{content:"${i} "}`}).join('')+'.pedal{position:fixed;width:74px;height:74px;border-radius:50%;background:#1d1633bb;color:#fff;border:2px solid #ff5fb0;font:700 30px system-ui;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;padding:0}';document.head.append(css);
+const held={},low='calc(22px + env(safe-area-inset-bottom,0px))';
+const pedals=[['L','◀','left:18px'],['R','▶','left:108px'],['G','▲','right:110px'],['B','▼','right:200px']].map(([k,sym,side])=>{const b=document.createElement('button');b.className='pedal';b.textContent=sym;b.style.cssText=side+';bottom:'+low;b.hidden=true;
+b.onpointerdown=e=>{held[k]=1;b.setPointerCapture(e.pointerId)};b.onpointerup=b.onpointercancel=b.onlostpointercapture=()=>held[k]=0;b.oncontextmenu=e=>e.preventDefault();document.body.append(b);return b});
+let wasDriving=false,lookOff=0,yawSet=0;
+function pads(){const on=!!car;pedals.forEach(b=>b.hidden=!on||!ui.hidden);joy.hidden=on;
+if(on){mx=(held.R||0)-(held.L||0);my=(held.B||0)-(held.G||0);if(!wasDriving){lookOff=0;yawSet=yaw=head+Math.PI}}
+else if(wasDriving){mx=my=0;for(const k in held)held[k]=0}
+wasDriving=on}
+function lookCam(dt){if(!car)return;lookOff+=yaw-yawSet;if(lookId===null)lookOff*=Math.exp(-1.5*dt);yaw=yawSet=head+Math.PI+lookOff;
+if(viewI===0&&Math.abs(lookOff)>.02){const a=head+lookOff,p=car.position;cam.position.set(p.x-Math.sin(a)*9,4.2,p.z-Math.cos(a)*9);cam.lookAt(p.x,1.2,p.z)}}
+
 const clock=new T.Clock();
 R.setAnimationLoop(()=>{if(!car)cam.position.copy(me);const dt=Math.min(clock.getDelta(),.05),p=cam.position,v=car?0:(running?11:4)*dt;
 const dx=(Math.cos(yaw)*mx+Math.sin(yaw)*my)*v,dz=(-Math.sin(yaw)*mx+Math.cos(yaw)*my)*v;
@@ -464,7 +618,7 @@ walls.forEach(m=>m.emissiveIntensity=.15+night*1.2);
 sun.position.set(p.x-40,30,p.z+25);sun.target.position.set(p.x,0,p.z);
 sky.position.copy(p);
 if(rain.visible){rain.position.set(p.x,0,p.z);for(let i=1;i<rp.length;i+=6){let y=rp[i]-30*dt;if(y<0)y+=30;rp[i]=y;rp[i+3]=y-.6}rg.attributes.position.needsUpdate=true}
-traffic(dt);drive(dt);race(dt);phys(dt);player(dt);sfx(dt);view();mapCull();story();fx(dt);
+pads();traffic(dt);drive(dt);race(dt);phys(dt);player(dt);sfx(dt);view();lookCam(dt);mapCull();story();garageCam();opt(dt);fx(dt);
 R.render(scene,cam)});
 </script><script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
