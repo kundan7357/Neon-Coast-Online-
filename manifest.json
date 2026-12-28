@@ -1,1 +1,38 @@
-{"name":"Neon Coast","short_name":"Neon Coast","start_url":"/","display":"fullscreen","orientation":"landscape","background_color":"#1d1633","theme_color":"#1d1633"}
+{
+ "name": "Neon Coast",
+ "short_name": "Neon Coast",
+ "start_url": "/",
+ "display": "fullscreen",
+ "orientation": "landscape",
+ "background_color": "#1d1633",
+ "theme_color": "#1d1633",
+ "id": "/",
+ "scope": "/",
+ "description": "Neon Coast open-world city game",
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "maskable"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "maskable"
+  }
+ ]
+}

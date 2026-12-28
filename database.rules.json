@@ -52,10 +52,10 @@
               ".validate": "newData.isString() && newData.val().length <= 14"
             },
             "x": {
-              ".validate": "newData.isNumber() && newData.val() >= -1100 && newData.val() <= 1100"
+              ".validate": "newData.isNumber() && newData.val() >= -2100 && newData.val() <= 2100"
             },
             "z": {
-              ".validate": "newData.isNumber() && newData.val() >= -2000 && newData.val() <= 200"
+              ".validate": "newData.isNumber() && newData.val() >= -3000 && newData.val() <= 200"
             },
             "r": {
               ".validate": "newData.isNumber()"

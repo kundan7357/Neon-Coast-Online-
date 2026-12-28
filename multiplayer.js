@@ -23,7 +23,7 @@ function addOther(snap) {
   g.add(body, ride, nameTag(String(v.n).slice(0, 14)));
   g.position.set(v.x, 0, v.z);
   scene.add(g);
-  others.set(snap.key, { g, body, ride, v, phase: 0, code: v.a });
+  others.set(snap.key, { g, body, ride, v, phase: 0, code: v.a, buf: [{ t: performance.now(), x: v.x, z: v.z, r: v.r }] });
 }
 
 async function join(user) {
@@ -32,7 +32,7 @@ async function join(user) {
   const name = (user.displayName || 'Player').split(' ')[0].slice(0, 14);
   db.ref('.info/connected').on('value', s => { if (s.val()) mpRef.onDisconnect().remove(); });
   players.on('child_added', s => { if (s.key !== user.uid) addOther(s); });
-  players.on('child_changed', s => { const o = others.get(s.key); if (!o) return; if (o.code !== s.val().a) { scene.remove(o.g); others.delete(s.key); addOther(s); } else o.v = s.val(); });
+  players.on('child_changed', s => { const o = others.get(s.key); if (!o) return; if (o.code !== s.val().a) { scene.remove(o.g); others.delete(s.key); addOther(s); } else { o.v = s.val(); o.buf.push({ t: performance.now(), x: o.v.x, z: o.v.z, r: o.v.r }); if (o.buf.length > 12) o.buf.shift(); } });
   players.on('child_removed', s => { const o = others.get(s.key); if (o) { scene.remove(o.g); others.delete(s.key); } });
 
   setInterval(() => {
@@ -50,11 +50,17 @@ async function join(user) {
     const k = Math.min(1, dt * 10);
     for (const o of others.values()) {
       const { g, body, ride, v } = o;
-      const dx = v.x - g.position.x, dz = v.z - g.position.z;
-      g.position.x += dx * k; g.position.z += dz * k;
+      // Interpolate 150 ms in the past; if packets are late, predict a little ahead
+      const b = o.buf, at = now - 150;
+      while (b.length > 2 && b[1].t <= at) b.shift();
+      const p0 = b[0], p1 = b[1] || b[0], span = Math.max(1, p1.t - p0.t);
+      const f = Math.max(0, Math.min((at - p0.t) / span, 1 + 250 / span));
+      const nx = p0.x + (p1.x - p0.x) * f, nz = p0.z + (p1.z - p0.z) * f;
+      const dx = nx - g.position.x, dz = nz - g.position.z;
+      g.position.x = nx; g.position.z = nz;
       body.visible = !v.c; ride.visible = !!v.c;
       body.rotation.y = ride.rotation.y = v.r;
-      const moving = Math.min(1, Math.hypot(dx, dz) * 2);
+      const moving = Math.min(1, Math.hypot(dx, dz) * 12);
       o.phase += dt * 10 * moving;
       body.position.y = 0.2;
       body.children.filter(q => q.isGroup).forEach((limb, i) => {
