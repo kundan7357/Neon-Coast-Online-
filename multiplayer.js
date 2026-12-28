@@ -76,7 +76,7 @@ let currentUser = null, tracking = false;
 const ready = window.FIREBASE_CONFIG && window.FIREBASE_CONFIG.apiKey !== 'PASTE';
 if (ready) {
   if (!firebase.apps.length) firebase.initializeApp(window.FIREBASE_CONFIG);
-  firebase.auth().onAuthStateChanged(user => { currentUser = user; if (user) track(user); });
+  firebase.auth().onAuthStateChanged(user => { currentUser = user; if (user && consented()) track(user); });
 }
 
 function track(user) {
@@ -100,9 +100,11 @@ function track(user) {
 window.startMultiplayer = async (button, start) => {
   if (!ready) { button.textContent = 'config.js bharo pehle'; return; }
   if (mpRef) return start();
+  if (!consented()) return askConsent(button, start);
   try {
     button.textContent = 'Connecting...';
     const user = currentUser || (await firebase.auth().signInWithPopup(new firebase.auth.GoogleAuthProvider())).user;
+    track(user);
     await join(user);
     start();
   } catch (e) {
@@ -130,3 +132,37 @@ note.textContent = 'Online mode aapka Google naam, email aur playtime save karta
 note.style.cssText = 'position:fixed;left:24px;bottom:4px;z-index:30;color:#fff;font-size:10px;text-shadow:0 1px 2px #000;pointer-events:none';
 document.body.append(note);
 setInterval(() => { note.hidden = !document.querySelector('div[style*="z-index: 20"]:not([hidden])'); }, 500);
+
+// ---- Consent and data deletion ----
+function consented() { try { return localStorage.getItem('neonConsent') === '1'; } catch (e) { return false; } }
+function askConsent(button, start) {
+  const box = document.createElement('div');
+  box.style.cssText = 'position:fixed;inset:0;z-index:40;background:#1d1633f5;color:#fff;overflow:auto;padding:20px;font:14px system-ui';
+  box.innerHTML = '<h3>Online mode</h3><p>Hum aapka Google naam, email, playtime aur game position save karte hain, taaki online khel, admin control aur blocking chale. Doosre players ko aapka pehla naam aur avatar dikhta hai.</p><p><a href="privacy.html" target="_blank" style="color:#3df2e0">Privacy Policy aur Terms padho</a></p><label><input type="checkbox" id="age"> Meri umar 18 saal ya usse zyada hai</label><br><br><label><input type="checkbox" id="ok"> Main apna data upar likhe kaam ke liye use karne ki sehmati deta/deti hoon</label><br><br><button id="yes" disabled>Aage badho</button> <button id="no">Wapas</button>';
+  document.body.append(box);
+  const q = id => box.querySelector('#' + id);
+  q('age').onchange = q('ok').onchange = () => { q('yes').disabled = !(q('age').checked && q('ok').checked); };
+  q('no').onclick = () => box.remove();
+  q('yes').onclick = () => {
+    try { localStorage.setItem('neonConsent', '1'); } catch (e) { button.textContent = 'Browser storage band hai'; box.remove(); return; }
+    box.remove();
+    window.startMultiplayer(button, start);
+  };
+}
+const del = document.createElement('button');
+del.textContent = 'Mera data delete karo';
+del.style.cssText = 'position:fixed;right:10px;bottom:40px;z-index:30;padding:5px 9px;font-size:11px';
+del.hidden = true;
+document.body.append(del);
+setInterval(() => { del.hidden = !currentUser || note.hidden; }, 500);
+del.onclick = async () => {
+  if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = 'Pakka delete? Dobara dabao'; return; }
+  try {
+    const db = firebase.database(), uid = currentUser.uid;
+    localStorage.removeItem('neonConsent');
+    if (mpRef) await mpRef.remove();
+    await db.ref('users/' + uid).remove();
+    await currentUser.delete().catch(() => firebase.auth().signOut());
+    location.reload();
+  } catch (e) { del.textContent = 'Failed: ' + (e.code || e.message); }
+};
