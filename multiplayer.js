@@ -16,7 +16,7 @@ function nameTag(text) {
 }
 
 function addOther(snap) {
-  const v = snap.val(), g = new T.Group(), body = man.clone(), code = String(v.a || '10100000').split('').map(Number), ride = window.garage.ride(code);
+  const v = snap.val(), g = new T.Group(), body = man.clone(), code = String(v.a || '10100000').split('').map(c => parseInt(c, 36) || 0), ride = window.garage.ride(code);
   window.garage.dress(body, code);
   body.position.set(0, 0, 0); body.rotation.set(0, 0, 0); body.visible = true;
   ride.position.set(0, 0, 0); ride.rotation.set(0, 0, 0); ride.visible = true;
@@ -120,7 +120,7 @@ function goFull() {
 }
 const fullBtn = document.createElement('button');
 fullBtn.textContent = 'Full screen';
-fullBtn.style.cssText = 'position:fixed;right:10px;bottom:6px;z-index:30;padding:6px 10px;font-size:12px';
+fullBtn.style.cssText = 'position:fixed;left:50%;transform:translateX(-50%);bottom:4px;z-index:30;padding:4px 10px;font-size:11px';
 fullBtn.onclick = goFull;
 document.body.append(fullBtn);
 document.addEventListener('fullscreenchange', () => { fullBtn.hidden = !!document.fullscreenElement; });
